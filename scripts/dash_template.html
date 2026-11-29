@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>{{NAME}} · Proton Labs dashboard</title>
+<!-- Proton Labs client dashboard. Added 2026-11-29. Data is encrypted with the client passcode. -->
+<style>
+:root{--ink:#0b0b0b;--purple:#7c5cff;--purple-d:#5b3fe0;--purple-l:#efeaff;--bg:#f6f5fa;--card:#fff;--line:#e6e3ef;--mute:#6f6b80;--up:#0a8a4a;--down:#c0392b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Arial,sans-serif}
+header{background:var(--ink);color:#fff;padding:14px 20px}
+.bar{max-width:1040px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:10px;font-weight:600}
+.dot{width:30px;height:30px;border-radius:50%;background:var(--purple);display:flex;align-items:center;justify-content:center;font-weight:700}
+.brand{color:#c9bdff;font-weight:400;font-size:14px}
+.sync{color:#c9bdff;font-size:12.5px}
+main{max-width:1040px;margin:0 auto;padding:20px}
+h1{font-size:22px;margin:4px 0 2px}
+.sub{color:var(--mute);font-size:13.5px;margin-bottom:16px}
+.tabs{display:inline-flex;background:#fff;border:1px solid var(--line);border-radius:10px;padding:3px;margin-bottom:16px}
+.tabs button{border:0;background:none;padding:7px 14px;border-radius:8px;font:inherit;font-size:13.5px;color:var(--mute);cursor:pointer}
+.tabs button.on{background:var(--ink);color:#fff}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.kpi,.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.kpi .l{color:var(--mute);font-size:13px}
+.kpi .v{font-size:26px;font-weight:650;letter-spacing:-.01em;margin:2px 0}
+.kpi .c{font-size:12.5px;color:var(--mute);min-height:18px}
+.up{color:var(--up)}.down{color:var(--down)}
+.card{margin-bottom:16px}
+.card h2{font-size:15px;margin:0;font-weight:600}
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.legend{display:flex;gap:14px;font-size:12.5px;color:var(--mute)}
+.legend i{display:inline-block;width:16px;border-top:2.5px solid var(--purple);vertical-align:middle;margin-right:5px}
+.legend i.s{border-top:2.5px dashed #9a97a8}
+#chart{width:100%;height:240px;display:block}
+#tip{font-size:12.5px;color:var(--mute);min-height:19px;margin-top:4px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-weight:500;color:var(--mute);font-size:12.5px;text-align:right;padding:8px 6px;border-bottom:1px solid var(--line)}
+td{text-align:right;padding:11px 6px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}
+tr.tot td{font-weight:650;border-bottom:0}
+.news{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.post{border:1px solid var(--line);border-radius:12px;padding:14px}
+.post .d{font-size:12px;color:var(--mute)}
+.post .t{font-weight:600;margin:3px 0 5px}
+.post .b{font-size:13.5px;color:#3d3a4a}
+.bill{border-color:var(--purple)}
+.track{height:10px;border-radius:6px;background:var(--purple-l);overflow:hidden;margin:10px 0 8px}
+.track div{height:100%;background:var(--purple);border-radius:6px}
+.ends{display:flex;justify-content:space-between;font-size:12.5px;color:var(--mute);gap:10px;flex-wrap:wrap}
+footer{color:var(--mute);font-size:12px;text-align:center;padding:8px 0 28px}
+#gate{position:fixed;inset:0;background:var(--ink);display:flex;align-items:center;justify-content:center;padding:20px;z-index:9}
+.gbox{background:#fff;border-radius:16px;padding:28px;max-width:360px;width:100%;text-align:center}
+.gbox .dot{margin:0 auto 12px;color:#fff;width:44px;height:44px;font-size:18px}
+.gbox input{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:18px;text-align:center;letter-spacing:.12em;text-transform:uppercase;margin:14px 0 10px}
+.gbox button{width:100%;padding:12px;border:0;border-radius:10px;background:var(--purple);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+.gbox button:hover{background:var(--purple-d)}
+#gerr{color:var(--down);font-size:13px;min-height:18px;margin-top:8px}
+@media(max-width:720px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi .v{font-size:22px}main{padding:14px}td,th{padding:9px 4px;font-size:13px}}
+</style>
+</head>
+<body>
+<div id="gate"><form class="gbox" id="gform">
+  <div class="dot">P</div>
+  <div style="font-weight:650;font-size:18px">{{NAME}}</div>
+  <div style="color:var(--mute);font-size:13.5px">Enter your passcode to open your dashboard</div>
+  <input id="gcode" autocomplete="off" placeholder="XXXX-XXXX" maxlength="9" aria-label="Passcode">
+  <button type="submit">Open dashboard</button>
+  <div id="gerr"></div>
+</form></div>
+<header><div class="bar">
+  <div class="logo"><span class="dot">P</span>Proton Labs <span class="brand" id="hbrand"></span></div>
+  <div class="sync" id="sync"></div>
+</div></header>
+<main>
+  <h1 id="title"></h1>
+  <div class="sub" id="sub"></div>
+  <div class="tabs" id="tabs"><button data-r="7d">Last 7 days</button><button data-r="30d">Last 30 days</button><button data-r="mtd">This month</button></div>
+  <div class="kpis">
+    <div class="kpi"><div class="l">Ad spend</div><div class="v" id="kSpend"></div><div class="c" id="cSpend"></div></div>
+    <div class="kpi"><div class="l">Sales</div><div class="v" id="kSales"></div><div class="c" id="cSales"></div></div>
+    <div class="kpi"><div class="l">ROAS</div><div class="v" id="kRoas"></div><div class="c" id="cRoas"></div></div>
+    <div class="kpi"><div class="l">Orders</div><div class="v" id="kOrders"></div><div class="c" id="cOrders"></div></div>
+  </div>
+  <div class="card">
+    <div class="head"><h2 id="chartT">Sales and ad spend</h2><div class="legend"><span><i></i>Sales</span><span><i class="s"></i>Ad spend</span></div></div>
+    <svg id="chart" role="img" aria-label="Daily sales and ad spend"></svg>
+    <div id="tip"></div>
+  </div>
+  <div class="card" id="acctCard">
+    <div class="head"><h2>By ad account</h2><span class="sub" style="margin:0" id="acctLbl"></span></div>
+    <div style="overflow-x:auto"><table><thead><tr><th>Account</th><th>Spend</th><th>Sales</th><th>ROAS</th><th>Orders</th></tr></thead><tbody id="acctRows"></tbody></table></div>
+  </div>
+  <div class="card" id="newsCard">
+    <div class="head"><h2>Newsletter</h2><span class="sub" style="margin:0">From the Proton Labs team</span></div>
+    <div class="news" id="news"></div>
+  </div>
+  <div class="card bill" id="billCard">
+    <div class="head"><h2>Billing timeline</h2><span class="sub" style="margin:0" id="billDay"></span></div>
+    <div class="track"><div id="billBar"></div></div>
+    <div class="ends"><span id="billStart"></span><span id="billEnd"></span></div>
+  </div>
+  <footer>Sales, ROAS and orders are as reported by Meta Ads. Updates automatically every hour.</footer>
+</main>
+<script>
+var ENC={{ENC}},KEYID='proton_code_{{SLUG}}',DATA=null,range='30d';
+function $(i){return document.getElementById(i)}
+function inr(p){if(p==null)return '–';return '₹'+Math.round(p/100).toLocaleString('en-IN')}
+function short(p){var r=p/100;if(r>=1e7)return '₹'+(r/1e7).toFixed(1)+'Cr';if(r>=1e5)return '₹'+(r/1e5).toFixed(1)+'L';if(r>=1e3)return '₹'+Math.round(r/1e3)+'k';return '₹'+Math.round(r)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function roas(v){return v==null?'–':v.toFixed(2)+'x'}
+function chg(v,el){if(v==null){el.textContent='';return}el.innerHTML='<span class="'+(v>=0?'up':'down')+'">'+(v>=0?'↑ ':'↓ ')+Math.abs(v)+'%</span> vs previous period'}
+function dmy(iso){return new Date(iso+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}
+function ago(iso){var m=Math.round((Date.now()-new Date(iso))/60000);if(m<2)return 'just now';if(m<60)return m+' min ago';var h=Math.floor(m/60);return h<24?h+' h ago':Math.floor(h/24)+' days ago'}
+try{range=localStorage.getItem('proton_range')||'30d'}catch(e){}
+if(['7d','30d','mtd'].indexOf(range)<0)range='30d';
+document.querySelectorAll('#tabs button').forEach(function(b){b.addEventListener('click',function(){range=b.dataset.r;try{localStorage.setItem('proton_range',range)}catch(e){}draw()})});
+function draw(){
+ var d=DATA.ranges[range],k=d.kpis;
+ document.querySelectorAll('#tabs button').forEach(function(b){b.className=b.dataset.r===range?'on':''});
+ $('hbrand').textContent=DATA.brand;$('title').textContent=DATA.brand;
+ var n=DATA.accounts.length;
+ $('sub').textContent=(n>1?n+' ad accounts combined':'1 ad account')+' · '+dmy(d.start)+' to '+dmy(d.end);
+ $('sync').textContent='Updated '+ago(DATA.updated);
+ $('kSpend').textContent=inr(k.spend);$('kSales').textContent=inr(k.sales);$('kRoas').textContent=roas(k.roas);$('kOrders').textContent=k.orders.toLocaleString('en-IN');
+ chg(k.change.spend,$('cSpend'));chg(k.change.sales,$('cSales'));chg(k.change.roas,$('cRoas'));chg(k.change.orders,$('cOrders'));
+ $('chartT').textContent='Sales and ad spend'+(n>1?', all accounts':'');
+ chart(d.series);
+ $('acctCard').style.display=n>1?'':'none';$('acctLbl').textContent=d.label;
+ var h='';d.accounts.forEach(function(a){h+='<tr><td>'+esc(a.label)+'</td><td>'+inr(a.spend)+'</td><td>'+inr(a.sales)+'</td><td>'+roas(a.roas)+'</td><td>'+a.orders.toLocaleString('en-IN')+'</td></tr>'});
+ h+='<tr class="tot"><td>Total</td><td>'+inr(k.spend)+'</td><td>'+inr(k.sales)+'</td><td>'+roas(k.roas)+'</td><td>'+k.orders.toLocaleString('en-IN')+'</td></tr>';
+ $('acctRows').innerHTML=h;
+ var nw=DATA.newsletter||[];$('newsCard').style.display=nw.length?'':'none';
+ $('news').innerHTML=nw.map(function(p){return '<div class="post"><div class="d">'+esc(dmy(p.date))+'</div><div class="t">'+esc(p.title)+'</div><div class="b">'+esc(p.body)+'</div></div>'}).join('');
+ bill();
+}
+/* Billing timeline: rolls into a new cycle by itself every `days` days. Added 2026-11-29. */
+function bill(){
+ var b=DATA.billing;if(!b||!b.start){$('billCard').style.display='none';return}
+ var DAY=864e5,s=new Date(b.start+'T00:00:00'),t=new Date();t.setHours(0,0,0,0);
+ var el=Math.floor((t-s)/DAY);if(el<0){$('billCard').style.display='none';return}
+ var cyc=Math.floor(el/b.days),cs=new Date(s.getTime()+cyc*b.days*DAY),ce=new Date(cs.getTime()+b.days*DAY),day=el-cyc*b.days+1,left=b.days-day+1;
+ var f=function(x){return x.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})};
+ $('billDay').textContent='Day '+day+' of '+b.days+' · '+left+' day'+(left===1?'':'s')+' left';
+ $('billBar').style.width=Math.max(2,Math.round(day/b.days*100))+'%';
+ $('billStart').textContent='Cycle started '+f(cs);$('billEnd').textContent='Next renewal '+f(ce);
+}
+function chart(s){
+ window.__s=s;var svg=$('chart'),W=svg.clientWidth||700,H=240,L=48,R=10,T=10,B=26,n=s.length;
+ var mx=Math.max(1,Math.max.apply(null,s.map(function(p){return Math.max(p.sales,p.spend)})));
+ var x=function(i){return L+(W-L-R)*(n>1?i/(n-1):.5)},y=function(v){return T+(H-T-B)*(1-v/mx)};
+ var g='';for(var i=0;i<=4;i++){var v=mx*i/4,yy=y(v);g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+yy+'" y2="'+yy+'" stroke="#eceaf3"/><text x="'+(L-6)+'" y="'+(yy+4)+'" text-anchor="end" font-size="11" fill="#8a879a">'+short(v)+'</text>'}
+ var step=Math.max(1,Math.ceil(n/7));s.forEach(function(p,i){if(i===n-1||(i%step===0&&n-1-i>=step*0.6)){var dt=new Date(p.day+'T00:00:00');g+='<text x="'+x(i)+'" y="'+(H-7)+'" text-anchor="'+(i===n-1?'end':i===0?'start':'middle')+'" font-size="11" fill="#8a879a">'+dt.getDate()+' '+dt.toLocaleString('en-IN',{month:'short'})+'</text>'}});
+ var path=function(k){return s.map(function(p,i){return (i?'L':'M')+x(i).toFixed(1)+' '+y(p[k]).toFixed(1)}).join(' ')};
+ g+='<path d="'+path('sales')+' L'+x(n-1)+' '+y(0)+' L'+x(0)+' '+y(0)+' Z" fill="#7c5cff" opacity=".10"/>';
+ g+='<path d="'+path('spend')+'" fill="none" stroke="#9a97a8" stroke-width="2" stroke-dasharray="6 4"/>';
+ g+='<path d="'+path('sales')+'" fill="none" stroke="#7c5cff" stroke-width="2.5" stroke-linejoin="round"/>';
+ g+='<line id="cur" y1="'+T+'" y2="'+(H-B)+'" stroke="#0b0b0b" opacity="0"/>';
+ svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.innerHTML=g;
+ function at(e){var r=svg.getBoundingClientRect(),cx=(e.touches?e.touches[0].clientX:e.clientX)-r.left;var i=Math.round((cx-L)/((W-L-R)/Math.max(1,n-1)));i=Math.max(0,Math.min(n-1,i));var p=s[i],c=$('cur');c.setAttribute('x1',x(i));c.setAttribute('x2',x(i));c.setAttribute('opacity','.25');
+  $('tip').textContent=dmy(p.day)+' · Sales '+inr(p.sales)+' · Ad spend '+inr(p.spend)+' · '+p.orders+' order'+(p.orders===1?'':'s')}
+ svg.onmousemove=at;svg.ontouchstart=at;svg.ontouchmove=at;
+}
+var rt;window.addEventListener('resize',function(){clearTimeout(rt);rt=setTimeout(function(){if(window.__s)chart(window.__s)},150)});
+function b64d(s){return Uint8Array.from(atob(s),function(c){return c.charCodeAt(0)})}
+function tryCode(code){code=(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(code.length!==8)return Promise.reject(new Error('len'));code=code.slice(0,4)+'-'+code.slice(4);if(!window.crypto||!crypto.subtle)return Promise.reject(new Error('nocrypto'));
+ return crypto.subtle.importKey('raw',new TextEncoder().encode(code),'PBKDF2',false,['deriveKey']).then(function(k){return crypto.subtle.deriveKey({name:'PBKDF2',salt:b64d(ENC.s),iterations:250000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['decrypt'])}).then(function(key){return crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(ENC.i)},key,b64d(ENC.c))}).then(function(buf){DATA=JSON.parse(new TextDecoder().decode(buf));try{localStorage.setItem(KEYID,code)}catch(e){}$('gate').remove();draw();return true})}
+$('gform').addEventListener('submit',function(e){e.preventDefault();$('gerr').textContent='';tryCode($('gcode').value).catch(function(er){$('gerr').textContent=er.message==='len'?'Enter the 8-character passcode.':er.message==='nocrypto'?'Open this page over https in a current browser.':'That passcode didn’t work. Check it and try again.'})});
+(function(){if(ENC.plain){DATA=ENC.plain;$('gate').remove();draw();return}var c=null;try{c=localStorage.getItem(KEYID)}catch(e){}if(c)tryCode(c).catch(function(){try{localStorage.removeItem(KEYID)}catch(e){}});else $('gcode').focus()})();
+</script>
+</body>
+</html>

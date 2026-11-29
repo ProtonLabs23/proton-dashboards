@@ -1,0 +1,25 @@
+# --- Secrets and client config: never commit. They live in GitHub Actions secrets/variables ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+local/
+preview/
+brands*.json
+codes*.json
+passcodes*
+credentials*.json
+
+# --- Data and local tooling ---
+*.db
+*.sqlite*
+*.csv
+*.xlsx
+*.log
+__pycache__/
+*.py[cod]
+node_modules/
+.DS_Store
+Thumbs.db
