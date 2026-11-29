@@ -129,13 +129,25 @@ def encrypt(data: str, code: str) -> dict:
     return {"s": b(salt), "i": b(iv), "c": b(ct)}
 
 
+def loose_json(raw: str) -> dict:
+    """Read a pasted JSON object even if the first or last curly bracket was missed while copying (2026-11-29)."""
+    raw = (raw or "").strip()
+    if not raw:
+        return {}
+    if not raw.startswith("{"):
+        raw = "{" + raw
+    if not raw.endswith("}"):
+        raw = raw.rstrip(",") + "}"
+    return json.loads(raw)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--rows", help="local JSON file of Windsor rows (testing only; skips the Windsor call)")
     ap.add_argument("--preview", help="folder for unlocked preview pages (testing only; never publish these)")
     args = ap.parse_args()
     brands = json.loads(os.environ.get("PROTON_BRANDS", "{}") or "{}")
-    codes = json.loads(os.environ.get("PROTON_CODES", "{}") or "{}")
+    codes = loose_json(os.environ.get("PROTON_CODES", ""))
     key = os.environ.get("WINDSOR_API_KEY", "").strip()
     if not brands or (not args.rows and not key) or (not args.preview and not codes):
         print("Missing WINDSOR_API_KEY, PROTON_CODES or PROTON_BRANDS")

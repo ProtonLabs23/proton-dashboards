@@ -4,6 +4,9 @@ on:
   schedule:
     - cron: "23 * * * *"     # every hour
   workflow_dispatch: {}       # "Run workflow" button for an instant refresh
+  push:                       # also refresh straight away when the page, script or newsletter changes (2026-11-29)
+    branches: [main]
+    paths: ["scripts/**", "newsletter.json", ".github/workflows/dashboards.yml"]
 
 permissions:
   contents: write
