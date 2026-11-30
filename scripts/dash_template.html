@@ -50,6 +50,15 @@ tr.tot td{font-weight:650;border-bottom:0}
 .track{height:10px;border-radius:6px;background:var(--purple-l);overflow:hidden;margin:10px 0 8px}
 .track div{height:100%;background:var(--purple);border-radius:6px}
 .ends{display:flex;justify-content:space-between;font-size:12.5px;color:var(--mute);gap:10px;flex-wrap:wrap}
+.chg{list-style:none;margin:0;padding:0}
+.chg .dd{font-size:12.5px;color:var(--mute);font-weight:600;margin:14px 0 4px}
+.chg .dd:first-child{margin-top:0}
+.chg li.e{display:flex;gap:10px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+.chg li.e:last-child{border-bottom:0}
+.chg .k{flex:none;width:9px;height:9px;border-radius:50%;background:var(--purple);transform:translateY(1px)}
+.chg .k.off,.chg .k.removed{background:#9a97a8}.chg .k.rejected{background:var(--down)}.chg .k.budget{background:#e0a020}.chg .k.on{background:var(--up)}
+.chg .tm{margin-left:auto;flex:none;color:var(--mute);font-size:12.5px}
+.more{margin-top:10px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer}
 footer{color:var(--mute);font-size:12px;text-align:center;padding:8px 0 28px}
 #gate{position:fixed;inset:0;background:var(--ink);display:flex;align-items:center;justify-content:center;padding:20px;z-index:9}
 .gbox{background:#fff;border-radius:16px;padding:28px;max-width:360px;width:100%;text-align:center}
@@ -88,6 +97,11 @@ footer{color:var(--mute);font-size:12px;text-align:center;padding:8px 0 28px}
     <div class="head"><h2 id="chartT">Sales and ad spend</h2><div class="legend"><span><i></i>Sales</span><span><i class="s"></i>Ad spend</span></div></div>
     <svg id="chart" role="img" aria-label="Daily sales and ad spend"></svg>
     <div id="tip"></div>
+  </div>
+  <div class="card" id="chgCard"><!-- added 2026-11-30 -->
+    <div class="head"><h2>Changes in your ad account</h2><span class="sub" style="margin:0" id="chgNote"></span></div>
+    <ul class="chg" id="chg"></ul>
+    <button class="more" id="chgMore" type="button"></button>
   </div>
   <div class="card" id="acctCard">
     <div class="head"><h2>By ad account</h2><span class="sub" style="margin:0" id="acctLbl"></span></div>
@@ -134,8 +148,23 @@ function draw(){
  $('acctRows').innerHTML=h;
  var nw=DATA.newsletter||[];$('newsCard').style.display=nw.length?'':'none';
  $('news').innerHTML=nw.map(function(p){return '<div class="post"><div class="d">'+esc(dmy(p.date))+'</div><div class="t">'+esc(p.title)+'</div><div class="b">'+esc(p.body)+'</div></div>'}).join('');
- bill();
+ bill();changes();
 }
+/* Changes log: new campaigns, ad sets and ads, pauses, budget changes. Added 2026-11-30. */
+var chgAll=false;
+function changes(){
+ var L=DATA.changes||[],box=$('chg');
+ if(!L.length&&!DATA.tracked_since){$('chgCard').style.display='none';return}
+ $('chgNote').textContent=DATA.tracked_since?'Pauses and budget changes tracked since '+dmy(DATA.tracked_since):'';
+ if(!L.length){box.innerHTML='<li class="e">No changes yet. New ads, pauses and budget changes will show here within an hour.</li>';$('chgMore').style.display='none';return}
+ var show=chgAll?L:L.slice(0,12),h='',last='';
+ show.forEach(function(e){var d=e.when.slice(0,10);if(d!==last){h+='<li class="dd">'+esc(dmy(d))+'</li>';last=d}
+  var tm=e.when.length>10?new Date(e.when).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'}):'';
+  h+='<li class="e"><span class="k '+esc(e.kind)+'"></span><span>'+esc(e.text)+'</span>'+(tm?'<span class="tm">by '+esc(tm)+'</span>':'')+'</li>'});
+ box.innerHTML=h;
+ var m=$('chgMore');m.style.display=L.length>12?'':'none';m.textContent=chgAll?'Show fewer':'Show all '+L.length+' changes';
+}
+$('chgMore').addEventListener('click',function(){chgAll=!chgAll;changes()});
 /* Billing timeline: rolls into a new cycle by itself every `days` days. Added 2026-11-29. */
 function bill(){
  var b=DATA.billing;if(!b||!b.start){$('billCard').style.display='none';return}

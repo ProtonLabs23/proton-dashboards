@@ -12,6 +12,10 @@ A brand can have any number of ad accounts; the headline numbers add them all up
 "cycle_start" is the first day of any one billing cycle; the page works out the current cycle itself and
 rolls over every "cycle_days" days. Leave it out and the billing timeline stays hidden for that brand.
 Newsletter posts come from newsletter.json and are shown on every dashboard, newest first.
+Changes log (2026-11-30): each refresh also pulls campaign / ad set / ad names, statuses, daily budgets and created
+times, compares them with what the previous refresh saw (kept inside that brand's own encrypted page), and adds
+"what changed" entries: new campaigns, ad sets and ads, pauses, turn-ons, removals, Meta rejections and daily
+budget changes. The first refresh back-fills only the new campaigns/ad sets/ads of the last 30 days.
 Each brand's data is encrypted with its passcode (AES-GCM, key from PBKDF2-SHA256), so the public site only
 holds ciphertext. No numbers are printed to the logs.
 """
@@ -32,8 +36,16 @@ RANGES = {"7d": "Last 7 days", "30d": "Last 30 days", "mtd": "This month"}
 FIELDS = ["date", "account_id", "spend", "action_values_omni_purchase", "actions_omni_purchase"]
 
 
-def windsor(date_from: dt.date, date_to: dt.date, key: str) -> list[dict]:
-    q = urllib.parse.urlencode({"api_key": key, "fields": ",".join(FIELDS),
+# [added 2026-11-30] structure of the ad account, for the changes log
+STRUCT_FIELDS = ["date", "account_id", "campaign_id", "campaign", "campaign_effective_status", "campaign_daily_budget",
+                 "campaign_created_time", "adset_id", "adset_name", "adset_effective_status", "adset_daily_budget",
+                 "adset_created_time", "ad_id", "ad_name", "effective_status", "ad_created_time"]
+LOG_KEEP = 150          # newest entries kept per brand
+STATE_DAYS = 90         # forget campaigns/ad sets/ads not seen for this long
+
+
+def windsor(date_from: dt.date, date_to: dt.date, key: str, fields: list[str] = FIELDS) -> list[dict]:
+    q = urllib.parse.urlencode({"api_key": key, "fields": ",".join(fields),
                                 "date_from": date_from.isoformat(), "date_to": date_to.isoformat()})
     with urllib.request.urlopen(f"https://connectors.windsor.ai/facebook?{q}", timeout=300) as r:
         body = json.loads(r.read().decode())
@@ -83,6 +95,131 @@ def per_account(rows: list[dict], ids: list[str]) -> dict:
         x["sales"] += paise(r.get("action_values_omni_purchase"))
         x["orders"] += int(float(r.get("actions_omni_purchase") or 0))
     return out
+
+
+# ---------------------------------------------------------------- changes log [added 2026-11-30]
+LEVEL = {"c": "campaign", "s": "ad set", "a": "ad"}
+
+
+def _own(status) -> str | None:
+    """A status set on the thing itself. Statuses inherited from a parent (CAMPAIGN_PAUSED, ADSET_PAUSED) or
+    passing states (in review, with issues) return None so they never count as a change."""
+    return {"ACTIVE": "on", "PAUSED": "off", "DELETED": "removed", "ARCHIVED": "removed",
+            "DISAPPROVED": "rejected"}.get(str(status or "").upper())
+
+
+def _day(v) -> str | None:
+    try:
+        t = dt.datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+        return (t if t.tzinfo else t.replace(tzinfo=IST)).astimezone(IST).date().isoformat()
+    except (TypeError, ValueError):
+        return None
+
+
+def _budget(v) -> int | None:
+    try:
+        n = int(round(float(v)))
+        return n if n > 0 else None
+    except (TypeError, ValueError):
+        return None
+
+
+def snapshot(rows: list[dict], ids: set[str], today: dt.date) -> dict:
+    """{"c"|"s"|"a": {id: {n: name, st: status, b: daily budget (paise), t: created day, p: parent id, l: last seen}}}"""
+    st = {"c": {}, "s": {}, "a": {}}
+    for r in sorted(rows, key=lambda r: str(r.get("date"))):
+        if str(r.get("account_id")) not in ids:
+            continue
+        cid, sid, aid = (str(r[k]) if r.get(k) else None for k in ("campaign_id", "adset_id", "ad_id"))
+        seen = today.isoformat()
+        if cid:
+            st["c"][cid] = {"n": r.get("campaign") or "", "st": r.get("campaign_effective_status"),
+                            "b": _budget(r.get("campaign_daily_budget")), "t": _day(r.get("campaign_created_time")), "l": seen}
+        if sid:
+            st["s"][sid] = {"n": r.get("adset_name") or "", "st": r.get("adset_effective_status"),
+                            "b": _budget(r.get("adset_daily_budget")), "t": _day(r.get("adset_created_time")), "p": cid, "l": seen}
+        if aid:
+            st["a"][aid] = {"n": r.get("ad_name") or "", "st": r.get("effective_status"),
+                            "t": _day(r.get("ad_created_time")), "p": sid, "l": seen}
+    return st
+
+
+def _q(name: str) -> str:
+    return "“" + (name or "untitled")[:80] + "”"
+
+
+def changes(old: dict | None, new: dict, since: dt.date, now: dt.datetime) -> list[dict]:
+    """New log entries: {"when": ISO date or datetime, "kind": new|on|off|removed|rejected|budget, "text", "key"}."""
+    out, stamp, first = [], now.isoformat(timespec="minutes"), not old
+    old = old or {"c": {}, "s": {}, "a": {}}
+    camp = lambda sid: new["c"].get((new["s"].get(sid) or {}).get("p") or "", {}).get("n")  # noqa: E731
+    new_ads: dict = {}
+    for lvl in ("c", "s", "a"):
+        for i, x in new[lvl].items():
+            o = old[lvl].get(i)
+            where = ""
+            if lvl == "s" and new["c"].get(x.get("p") or ""):
+                where = " in campaign " + _q(new["c"][x["p"]]["n"])
+            if lvl == "a" and camp(x.get("p")):
+                where = " in campaign " + _q(camp(x.get("p")))
+            if o is None:
+                # first refresh: back-fill from created times; later: anything not seen before is new
+                t = x.get("t")
+                if t:   # created before this window = an old one that just started spending again, not new
+                    when = t if t >= since.isoformat() else None
+                else:
+                    when = None if first else stamp[:10]
+                if not when:
+                    continue
+                if lvl == "a":   # many ads go up at once, so they are grouped per campaign and day
+                    g = new_ads.setdefault((when, camp(x.get("p")) or ""), [])
+                    g.append(x["n"])
+                    continue
+                out.append({"when": when, "kind": "new", "key": f"new:{lvl}:{i}",
+                            "text": f"New {LEVEL[lvl]} {_q(x['n'])}{where} created"})
+                continue
+            a, b = _own(o.get("st")), _own(x.get("st"))
+            if a and b and a != b:
+                verb = {"on": "Turned on", "off": "Paused", "removed": "Removed", "rejected": "Meta rejected"}[b]
+                out.append({"when": stamp, "kind": b, "key": f"st:{lvl}:{i}:{stamp}",
+                            "text": f"{verb} {LEVEL[lvl]} {_q(x['n'])}{where}"})
+            if lvl != "a" and o.get("b") and x.get("b") and o["b"] != x["b"]:
+                up = x["b"] > o["b"]
+                out.append({"when": stamp, "kind": "budget", "key": f"b:{lvl}:{i}:{stamp}",
+                            "text": f"Daily budget of {LEVEL[lvl]} {_q(x['n'])} {'raised' if up else 'lowered'} "
+                                    f"from ₹{o['b'] // 100:,} to ₹{x['b'] // 100:,}"})
+    for (when, cname), names in new_ads.items():
+        n = len(names)
+        what = _q(names[0]) if n == 1 else f"{n} new ads"
+        text = (f"New ad {what} added" if n == 1 else f"{what} added") + (f" in campaign {_q(cname)}" if cname else "")
+        out.append({"when": when, "kind": "new", "key": f"new:a:{when}:{cname}", "text": text})
+    return out
+
+
+def merge_state(old: dict | None, new: dict, today: dt.date) -> dict:
+    keep = (today - dt.timedelta(days=STATE_DAYS)).isoformat()
+    st = {lvl: {i: x for i, x in ((old or {}).get(lvl) or {}).items() if (x.get("l") or "") >= keep} for lvl in ("c", "s", "a")}
+    for lvl in ("c", "s", "a"):
+        st[lvl].update(new[lvl])
+    return st
+
+
+def previous(path: str, code: str) -> dict:
+    """What the last refresh stored in this brand's page (its changes log and account state), or {}."""
+    try:
+        import re
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+        m = re.search(r"var ENC=(\{.*?\}),KEYID", open(path, encoding="utf-8").read(), re.S)
+        e = json.loads(m.group(1))
+        if "c" not in e:
+            return {}
+        d64 = base64.b64decode
+        k = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=d64(e["s"]), iterations=250000).derive(code.encode())
+        return json.loads(AESGCM(k).decrypt(d64(e["i"]), d64(e["c"]), None))
+    except Exception:  # noqa: BLE001  (no page yet, new passcode, or an older page without a log)
+        return {}
 
 
 def build(brand: dict, rows: list[dict], today: dt.date, since: dt.date, now: dt.datetime, news: list[dict]) -> dict:
@@ -144,6 +281,7 @@ def loose_json(raw: str) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--rows", help="local JSON file of Windsor rows (testing only; skips the Windsor call)")
+    ap.add_argument("--struct", help="local JSON file of Windsor structure rows (testing only)")
     ap.add_argument("--preview", help="folder for unlocked preview pages (testing only; never publish these)")
     args = ap.parse_args()
     brands = json.loads(os.environ.get("PROTON_BRANDS", "{}") or "{}")
@@ -159,6 +297,12 @@ def main() -> int:
     days = int(os.environ.get("WINDSOR_DAYS", "30") or 30)
     since = today - dt.timedelta(days=days - 1)
     rows = json.load(open(args.rows, encoding="utf-8")) if args.rows else windsor(since, today, key)
+    struct = None    # [added 2026-11-30] for the changes log; dashboards still update if this pull fails
+    try:
+        struct = (json.load(open(args.struct, encoding="utf-8")) if args.struct
+                  else windsor(since, today, key, STRUCT_FIELDS) if not args.rows else None)
+    except Exception as e:  # noqa: BLE001
+        print(f"Structure pull failed ({type(e).__name__}); changes log not updated this time")
     try:
         news = json.load(open(os.path.join(ROOT, "newsletter.json"), encoding="utf-8"))
         news = sorted([n for n in news if n.get("title")], key=lambda n: n.get("date", ""), reverse=True)[:6]
@@ -168,6 +312,18 @@ def main() -> int:
     built = 0
     for slug, b in brands.items():
         data = build(b, rows, today, since, now, news)
+        # [added 2026-11-30] changes log, carried over from the last refresh of this brand's own page
+        prev = {} if args.preview or slug not in codes else previous(os.path.join(ROOT, b["file"]), codes[slug])
+        log, state = list(prev.get("changes") or []), prev.get("_state")
+        tracked = prev.get("tracked_since")
+        if struct is not None:
+            ids = {str(a["id"]) for a in b["accounts"]}
+            snap = snapshot(struct, ids, today)
+            have = {e.get("key") for e in log}
+            log += [e for e in changes(state, snap, since, now) if e["key"] not in have]
+            state, tracked = merge_state(state, snap, today), tracked or now.date().isoformat()
+        data["changes"] = sorted(log, key=lambda e: e["when"], reverse=True)[:LOG_KEEP]
+        data["tracked_since"], data["_state"] = tracked, state
         if args.preview:
             enc, path = {"plain": data}, os.path.join(args.preview, slug + ".html")
         elif slug in codes:
